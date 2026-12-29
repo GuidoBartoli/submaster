@@ -41,6 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip cmake configure and build when the build directory already exists.",
     )
+    parser.add_argument(
+        "-j", "--jobs", type=int, default=1,
+        help="Maximum concurrent build jobs. Keep at 1 to minimize RAM use with CUDA.",
+    )
     return parser
 
 
@@ -112,7 +116,7 @@ def check_prerequisites(backend: str) -> str:
     if shutil.which("ninja") or shutil.which("ninja-build"):
         generator = "Ninja"
     else:
-        print("! ninja not found; falling back to make. Install ninja-build for faster builds.")
+        print("! ninja not found; falling back to make.")
         if system == "Windows":
             generator = "NMake Makefiles"
         else:
@@ -245,13 +249,14 @@ def cmake_configure(source: Path, build: Path, backend: str, generator: str) -> 
         raise SystemExit(f"! cmake configure failed with exit code {exc.returncode}.") from exc
 
 
-def cmake_build(build: Path) -> None:
+def cmake_build(build: Path, jobs: int) -> None:
     """Run cmake build in the given build directory.
 
+    :param jobs: Maximum concurrent build jobs.
     :param build: Build directory previously configured by cmake.
     :raises SystemExit: If cmake exits with a non-zero status.
     """
-    cmd = ["cmake", "--build", str(build), "--config", "Release", "-j"]
+    cmd = ["cmake", "--build", str(build), "--config", "Release", "-j", str(jobs)]
     print(f"- cmake build: {' '.join(cmd)}")
     try:
         # No capture_output — build takes minutes and streaming output keeps the user informed
@@ -296,6 +301,7 @@ def setup_project(
     *,
     no_update: bool,
     no_rebuild: bool,
+    jobs: int,
 ) -> None:
     """Run the full clone → configure → build → verify pipeline for one project.
 
@@ -305,6 +311,7 @@ def setup_project(
     :param backend: GPU backend, e.g. ``"cuda"``.
     :param generator: cmake generator string.
     :param no_update: Skip ``git pull`` for existing repos.
+    :param jobs: Maximum concurrent build jobs.
     :param no_rebuild: Skip cmake steps when build directory already exists.
     :raises SystemExit: If any step fails.
     """
@@ -319,7 +326,7 @@ def setup_project(
         print(f"- {name}: build dir exists, skipping rebuild (--no-rebuild).")
     else:
         cmake_configure(source, build, backend, generator)
-        cmake_build(build)
+        cmake_build(build, jobs)
 
     verify_executable(bin_dir, name, exe_name)
 
@@ -328,6 +335,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the full runtime setup workflow."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
 
     print("> SubMaster runtime setup")
 
@@ -359,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
             generator,
             no_update=args.no_update,
             no_rebuild=args.no_rebuild,
+            jobs=args.jobs,
         )
     except SystemExit as exc:
         print(exc)
@@ -374,6 +384,7 @@ def main(argv: list[str] | None = None) -> int:
             generator,
             no_update=args.no_update,
             no_rebuild=args.no_rebuild,
+            jobs=args.jobs,
         )
     except SystemExit as exc:
         print(exc)

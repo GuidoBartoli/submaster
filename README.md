@@ -74,6 +74,7 @@ Common options:
 ```bash
 python setup_runtimes.py --backend cpu      # force a CPU-only build
 python setup_runtimes.py --backend cuda     # force CUDA regardless of detection
+python setup_runtimes.py --jobs 1           # default: one build job to limit RAM use with CUDA
 python setup_runtimes.py --no-update        # offline: skip git pull
 python setup_runtimes.py --no-rebuild       # skip build, re-verify executables only
 ```
